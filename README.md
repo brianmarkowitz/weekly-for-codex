@@ -1,8 +1,12 @@
 # Weekly for Codex
 
-See how much of your weekly Codex allowance is left and when it resets, straight from the Mac menu bar. Track Personal and a work workspace side by side, even when both use the same ChatGPT login.
+**A Codex usage monitor for older Macs running macOS Ventura.** See how much of your weekly allowance is left and when it resets, right in the menu bar.
 
-**macOS Ventura 13 or later · Intel and Apple silicon · Native Swift and AppKit · MIT**
+I built this because my Intel Mac was running Ventura and [CodexBar 0.87.0](https://github.com/steipete/CodexBar/releases/tag/v0.87.0) required macOS 14. I wanted to check my limits without upgrading macOS. I started with [Codex Usage Menu Bar](https://github.com/gameofbitcoins/codex-usage-menubar) and added weekly tracking and a workspace picker so I could see my personal and work limits side by side under one ChatGPT login.
+
+**Requires macOS 13 Ventura or later.** macOS 12 Monterey and earlier are unsupported. You also need a Codex CLI version that runs on your Mac.
+
+Tested on an Intel Mac running Ventura 13.7.8. The Apple silicon build compiles but still needs testing on hardware.
 
 <img src="assets/menu.png" width="256" alt="Weekly for Codex showing 74% remaining for Personal and 41% for Northwind, each with its own reset time">
 

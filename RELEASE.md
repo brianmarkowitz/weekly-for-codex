@@ -2,7 +2,7 @@
 
 ## Release notes
 
-Weekly for Codex brings weekly remaining percentages and reset times to the menu bar on macOS Ventura and later. Follow the current Codex CLI session, add separate accounts or track multiple workspaces with the same email. Focus on one workspace or view several at once.
+I built Weekly for Codex so people with older Macs could check their Codex limits without upgrading past macOS Ventura. Version 0.1.0 runs on macOS 13 or later. It shows the percentage left and the next reset time for each workspace in the menu bar, even when several workspaces share a login.
 
 Download the source archive and follow the [installation instructions](README.md#install-from-source). You need Apple's Command Line Tools and a compatible Codex CLI. Read the [privacy notes](PRIVACY.md) before adding sign-ins.
 
