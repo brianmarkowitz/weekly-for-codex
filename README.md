@@ -6,15 +6,25 @@ I built this because my Intel Mac was running Ventura and [CodexBar 0.87.0](http
 
 **Requires macOS 13 Ventura or later.** macOS 12 Monterey and earlier are unsupported. You also need a Codex CLI version that runs on your Mac.
 
-Tested on an Intel Mac running Ventura 13.7.8. The Apple silicon build compiles but still needs testing on hardware.
+[**Download Weekly for Codex 0.1.0 for Mac**](https://github.com/brianmarkowitz/weekly-for-codex/releases/download/v0.1.0/Weekly-for-Codex-0.1.0-universal.zip) · [SHA-256 checksum](https://github.com/brianmarkowitz/weekly-for-codex/releases/download/v0.1.0/Weekly-for-Codex-0.1.0-universal.zip.sha256)
+
+The same download works on Intel and Apple silicon. The app is signed with Developer ID and notarized by Apple.
 
 <img src="assets/menu.png" width="256" alt="Weekly for Codex showing 74% remaining for Personal and 41% for Northwind, each with its own reset time">
 
 *Example menu with fictional data. Each percentage is the amount remaining.*
 
-[Download the 0.1.0 source ZIP](https://brianmarkowitz.github.io/static/downloads/weekly-for-codex-0.1.0-source.zip) · [SHA-256 checksum](https://brianmarkowitz.github.io/static/downloads/weekly-for-codex-0.1.0-source.zip.sha256)
+## Install the Mac app
+
+1. Install a compatible [Codex CLI](https://developers.openai.com/codex/cli/) and sign in with ChatGPT.
+2. Unzip the Mac download and drag **Weekly for Codex.app** to **Applications**.
+3. Open the app and look for the gauge in the menu bar. The first row follows your current Codex CLI sign-in.
+
+You can enable **Launch at Login** from the app's menu.
 
 ## Install from source
+
+[Download the 0.1.0 source ZIP](https://brianmarkowitz.github.io/static/downloads/weekly-for-codex-0.1.0-source.zip) · [Source SHA-256 checksum](https://brianmarkowitz.github.io/static/downloads/weekly-for-codex-0.1.0-source.zip.sha256)
 
 1. Install the [Codex CLI](https://developers.openai.com/codex/cli/) and sign in with ChatGPT. In Terminal, check `codex --version`. The CLI must run on your version of macOS.
 2. Install Apple's Command Line Tools if needed by running `xcode-select --install`. The Ventura build was checked with Swift 5.8.1.
@@ -48,7 +58,7 @@ Visible rows refresh every minute. **Refresh Now** also requests a fresh list of
 
 The app uses the local [Codex app-server](https://developers.openai.com/codex/app-server/) over standard input and output. It has no analytics or hosted backend. Codex handles network requests and browser authentication. **Added profiles contain sensitive file-based credentials.** See [Privacy](PRIVACY.md) for locations, permissions and removal.
 
-Quit the app and run **Uninstall Weekly for Codex.command** to remove the app and its login item. Profiles are preserved so you can reinstall. To update, quit the app and run the installer from the newer source folder.
+To update the downloaded app, quit it and replace it in Applications. To remove it, turn off **Launch at Login**, quit the app and move it to the Trash. If you built from source, quit the app and run **Uninstall Weekly for Codex.command** from the source folder. Both methods preserve saved profiles.
 
 ## Development
 

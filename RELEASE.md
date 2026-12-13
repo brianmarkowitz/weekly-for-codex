@@ -1,16 +1,19 @@
-# Weekly for Codex 0.1.0 — source release
+# Weekly for Codex 0.1.0
 
 ## Release notes
 
 I built Weekly for Codex so people with older Macs could check their Codex limits without upgrading past macOS Ventura. Version 0.1.0 runs on macOS 13 or later. It shows the percentage left and the next reset time for each workspace in the menu bar, even when several workspaces share a login.
 
-Download the source archive and follow the [installation instructions](README.md#install-from-source). You need Apple's Command Line Tools and a compatible Codex CLI. Read the [privacy notes](PRIVACY.md) before adding sign-ins.
+[Download the signed and notarized Mac app](https://github.com/brianmarkowitz/weekly-for-codex/releases/download/v0.1.0/Weekly-for-Codex-0.1.0-universal.zip) · [SHA-256 checksum](https://github.com/brianmarkowitz/weekly-for-codex/releases/download/v0.1.0/Weekly-for-Codex-0.1.0-universal.zip.sha256)
+
+Unzip the download, move **Weekly for Codex.app** to Applications and open it. Sign in to a compatible Codex CLI with ChatGPT. Read the [privacy notes](PRIVACY.md) before adding sign-ins.
+
+You can also [build from source](README.md#install-from-source) with Apple's Command Line Tools.
 
 ### Compatibility
 
-- Intel Ventura 13.7.8 with Swift 5.8.1 and Codex CLI 0.177.4 was used for development. The universal build includes an arm64 slice targeting macOS 13.0. Testing on Apple silicon hardware is still pending.
+- The universal app targets macOS 13.0 on Intel and Apple silicon. Gatekeeper accepted the published download on Intel Ventura 13.7.8. On an Apple silicon Mac, the build passed offline launch tests both natively and under Rosetta.
 - The CLI's experimental workspace methods may change. A workspace must be returned as an active membership and match the account ID on the quota response. Some accounts lack weekly limits.
-- This release builds locally from source. It does not include a prebuilt or notarized app.
 
 ## Maintainer checks
 
