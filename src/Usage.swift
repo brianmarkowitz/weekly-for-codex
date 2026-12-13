@@ -55,10 +55,12 @@ struct Workspace {
 struct UsageSnapshot {
     let workspace: Workspace
     var weekly: UsageWindow? { [primary, secondary].compactMap { $0 }.first { $0.durationMinutes == 10080 } }
+    var fiveHour: UsageWindow? { [primary, secondary].compactMap { $0 }.first { $0.durationMinutes == 300 } }
     let primary: UsageWindow?
     let secondary: UsageWindow?
     var choices: [RequestedWorkspace] = []
     let fetchedAt: Date
+    var bank: ResetBank? = nil
 }
 
 struct RequestedWorkspace: Codable, Equatable {

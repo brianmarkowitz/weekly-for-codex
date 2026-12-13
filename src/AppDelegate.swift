@@ -1,4 +1,6 @@
 import Cocoa
+import SwiftUI
+import UserNotifications
 
 private final class SwitchChoice {
     let profile: Profile
@@ -9,13 +11,21 @@ private final class SwitchChoice {
     }
 }
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+@preconcurrency @MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
+    #if RELEASE_UPDATES
+    private lazy var updates = AppUpdates()
+    #endif
     private let service = CodexUsageService()
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
+    private var settings = MenuSettings()
+    private var settingsWindow: NSWindow?
+    private var refreshTimer: Timer?
     private var profiles = [Profile(nil, UserDefaults.standard.string(forKey: "PrimaryLabel") ?? "Current")]
     private var focus = try? String(contentsOf: focusFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-    private var visible: [Profile] { visibleProfiles(profiles, focus: focus) }
+    private var hidden = Set(UserDefaults.standard.stringArray(forKey: "HiddenProfiles") ?? [])
+    private var visible: [Profile] { visibleProfiles(profiles, focus: focus, hidden: hidden) }
     private var pending: Profile?
     private var loginProcess: Process?
     private var notice: String?
@@ -34,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        #if RELEASE_UPDATES
+        _ = updates
+        #endif
         let dirs = (try? fm.contentsOfDirectory(at: profileRoot, includingPropertiesForKeys: nil)) ?? []
         func added(_ url: URL) -> Date {
             (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
@@ -43,17 +56,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let label = try? String(contentsOf: dir.appendingPathComponent("label"), encoding: .utf8) else { continue }
             profiles.append(Profile(dir, label))
         }
+        if let linked = Profile.linked() { profiles.append(linked) }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         menu.autoenablesItems = false
+        menu.delegate = self
+        UNUserNotificationCenter.current().delegate = self
         statusItem?.menu = menu
-        statusItem?.button?.image = Gauge.menuIcon
-        statusItem?.button?.imagePosition = .imageLeading
+        applyIcon()
         statusItem?.button?.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         refresh()
-        Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.refresh() }
+        scheduleRefresh()
+    }
+
+    private func applyIcon() {
+        statusItem?.button?.image = settings.icon.image
+        statusItem?.button?.imagePosition = settings.display == .iconOnly ? .imageOnly : .imageLeading
+    }
+
+    private func scheduleRefresh() {
+        refreshTimer?.invalidate()
+        let interval = TimeInterval(settings.refresh.rawValue)
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in self?.refresh() }
+        }
+    }
+
+    private func applySettings(_ updated: MenuSettings) {
+        let previous = settings
+        settings = updated
+        settings.save()
+        if updated.refresh != previous.refresh { scheduleRefresh() }
+        applyIcon()
+        render()
+        if updated.alerts && !previous.alerts { refresh() }
+    }
+
+    @objc private func showSettings() {
+        if settingsWindow == nil {
+            let view = SettingsView(settings: settings, launchAtLogin: launchAtLoginEnabled,
+                                    apply: { [weak self] in self?.applySettings($0) },
+                                    setLaunchAtLogin: { [weak self] in try self?.setLaunchAtLogin($0) })
+            #if RELEASE_UPDATES
+            let content = view.environmentObject(updates)
+            #else
+            let content = view
+            #endif
+            let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+            window.title = "Weekly for Codex Settings"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        refreshTimer?.invalidate()
         let incomplete = pending.flatMap { candidate in
             profiles.contains(where: { $0 === candidate }) ? nil : candidate.home
         }
@@ -83,7 +143,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setFocus(p)
     }
 
-    @objc private func showAll() { setFocus(nil) }
+    @objc private func showAll() {
+        hidden.removeAll()
+        UserDefaults.standard.removeObject(forKey: "HiddenProfiles")
+        setFocus(nil)
+    }
+    @objc private func hideProfile(_ item: NSMenuItem) {
+        guard let profile = item.representedObject as? Profile, visible.count > 1 else { return }
+        hidden.insert(profile.localKey)
+        UserDefaults.standard.set(Array(hidden), forKey: "HiddenProfiles")
+        render()
+    }
     private func setFocus(_ p: Profile?, refreshImmediately: Bool = true) {
         focus = p?.localKey
         do {
@@ -94,10 +164,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if refreshImmediately { refresh() }
     }
 
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        populate(menu, showing: visible)
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
+
+    private func notifyIfNeeded(_ profile: Profile) {
+        guard settings.alerts, visible.contains(where: { $0 === profile }),
+              let sample = profile.snapshot,
+              let alert = WeeklyAlert(sample, profile: profile.localKey, defaults: .standard, now: Date()) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title(for: profile) + " · " + profile.percent + " weekly remaining"
+        content.body = profile.detail
+        content.sound = .default
+        alert.mark(in: .standard)
+        let request = UNNotificationRequest(identifier: alert.key, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { error in
+            if error != nil {
+                DispatchQueue.main.async {
+                    UserDefaults.standard.removeObject(forKey: alert.key)
+                    self.notice = "Couldn’t deliver the alert. Check Notifications in System Settings."
+                    self.render()
+                }
+            }
+        }
+    }
+
     private func render() {
-        statusItem?.button?.title = " " + summary(visible)
-        statusItem?.button?.toolTip = visible.map { title(for: $0) + " · " + $0.percent + " weekly remaining" }
-            .joined(separator: "\n")
+        let now = Date()
+        let expiring = visible.contains { $0.snapshot?.bank?.warning(at: now) == true }
+        statusItem?.button?.contentTintColor = expiring ? .systemOrange : nil
+        let text = summary(visible, display: settings.display)
+        statusItem?.button?.title = text.isEmpty ? "" : " " + text
+        let tooltip = visible.map { profile -> String in
+            var lines = [title(for: profile) + " · " + profile.percent + " weekly remaining", profile.detail]
+            if let sample = profile.snapshot {
+                if let duration = sample.countdown(at: now) { lines[1] += " · " + duration }
+                if settings.showPace, let pace = sample.pace(at: now) { lines.append(pace.text) }
+                if let bank = sample.bank, let label = bank.label(at: now) {
+                    lines.append(label)
+                    lines += bank.details(at: now)
+                }
+            }
+            if settings.showFiveHour, let detail = profile.fiveHourDetail { lines.append(detail) }
+            return lines.joined(separator: "\n")
+        }.joined(separator: "\n\n")
+        statusItem?.button?.toolTip = tooltip
+        statusItem?.button?.setAccessibilityLabel("Weekly for Codex")
+        statusItem?.button?.setAccessibilityValue(tooltip)
         populate(menu, showing: visible)
     }
 
@@ -106,7 +224,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         let width = (label as NSString).size(withAttributes: [.font: font]).width
         let tab = NSMutableParagraphStyle()
-        tab.tabStops = [NSTextTab(textAlignment: .right, location: max(195, width + 65))]
+        tab.tabStops = [NSTextTab(textAlignment: .right, location: max(286, width + 65))]
         let text = NSMutableAttributedString(string: label + "\t" + percent, attributes: [
             .font: font, .paragraphStyle: tab
         ])
@@ -118,6 +236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func populate(_ menu: NSMenu, showing shown: [Profile]) {
         menu.removeAllItems()
         menu.autoenablesItems = false
+        let now = Date()
         row("WEEKLY REMAINING", in: menu)
         for p in shown {
             let item = row(title(for: p) + "     " + p.percent, in: menu)
@@ -130,7 +249,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let last = p.snapshot?.fetchedAt {
                 row("Updated " + DateFormatter.localizedString(from: last, dateStyle: .none, timeStyle: .short), in: sub)
             }
-            if p.home == nil {
+            if let bank = p.snapshot?.bank, let label = bank.label(at: now) {
+                sub.addItem(.separator())
+                row(label, in: sub)
+                for detail in bank.details(at: now) { row(detail, in: sub) }
+                sub.addItem(.separator())
+            }
+            if p.linkedHome != nil {
+                row("Linked to T3 · Manage sign-in in T3", in: sub)
+            } else if p.home == nil {
                 row("Follows your active Codex login", in: sub)
             } else {
                 let switcher = row("Switch Workspace", in: sub)
@@ -156,7 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             sub.addItem(.separator())
             if shown.count > 1 { row("Show Only This Workspace", #selector(showOnly(_:)), p, in: sub) }
-            row("Rename…", #selector(renameProfile(_:)), p, in: sub)
+            if shown.count > 1 { row("Hide This Workspace", #selector(hideProfile(_:)), p, in: sub) }
+            if p.linkedHome == nil { row("Rename…", #selector(renameProfile(_:)), p, in: sub) }
             if p.home != nil {
                 row("Remove Workspace…", #selector(removeProfile(_:)), p, in: sub).isEnabled = !p.busy
             }
@@ -166,7 +294,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }) {
                 row("Same workspace and member as " + title(for: first), in: menu)
             }
-            row(p.detail, in: menu)
+            if let sample = p.snapshot {
+                let view = NSHostingView(rootView: UsageView(sample: sample, detail: p.detail, showPace: settings.showPace, now: now))
+                view.setFrameSize(view.fittingSize)
+                row(p.detail, in: menu).view = view
+            } else {
+                row(p.detail, in: menu)
+            }
+            if settings.showFiveHour, let detail = p.fiveHourDetail { row(detail, in: menu) }
             menu.addItem(.separator())
         }
         if shown.count < profiles.count { row("Show All Workspaces", #selector(showAll), in: menu) }
@@ -179,10 +314,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             row("Add Account or Workspace…", #selector(signInCurrent), in: menu)
         }
         row("Refresh Now", #selector(refreshNow), in: menu).isEnabled = shown.contains { !$0.busy }
-        row("Launch at Login", #selector(launchAtLoginClicked(_:)), in: menu).state = launchAtLoginEnabled ? .on : .off
+        row("Settings…", #selector(showSettings), in: menu).keyEquivalent = ","
+        #if RELEASE_UPDATES
+        let check = row("Check for Updates…", #selector(checkForUpdates), in: menu)
+        check.isEnabled = updates.controller.updater.canCheckForUpdates && pending == nil
+        #endif
         menu.addItem(.separator())
         row("Quit Weekly for Codex", #selector(quitClicked), in: menu)
     }
+
+    #if RELEASE_UPDATES
+    @objc private func checkForUpdates() {
+        updates.controller.checkForUpdates(nil)
+    }
+    #endif
 
     @objc private func refreshNow() {
         notice = nil
@@ -194,12 +339,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             p.busy = true
             let list = p.home != nil && (manual || Date().timeIntervalSince(p.lastList) >= 900)
             DispatchQueue.global(qos: .utility).async {
-                let result = Result { try self.service.fetch(home: p.home, listWorkspaces: list) }
+                let result = Result { try self.service.readUsage(home: p.home, linked: p.linkedHome, listWorkspaces: list) }
                 DispatchQueue.main.async {
                     p.busy = false
                     self.missingCLI = false
                     if case .failure(MonitorError.codexNotFound) = result { self.missingCLI = true }
-                    p.update(try? result.get(), listed: list)
+                    if p.update(try? result.get(), listed: list) { self.notifyIfNeeded(p) }
                     self.render()
                 }
             }
@@ -327,10 +472,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !opened { throw MonitorError.invalidResponse("Browser unavailable") }
             }
             let started: (Process) -> Void = { proc in
-                DispatchQueue.main.sync {
+                let register: @MainActor () -> Void = {
                     if self.pending === p { self.loginProcess = proc }
                     else if proc.isRunning { proc.terminate() }
                 }
+                DispatchQueue.main.sync { register() }
             }
             let result: UsageSnapshot?
             if let target = target {
@@ -356,7 +502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     do { try p.rename("Workspace") }
                     catch { self.notice = "Couldn’t save this sign-in."; return }
                     keep = true
-                    let wasFocused = self.visible.count < self.profiles.count
+                    let wasFocused = self.focus?.isEmpty == false
                     self.profiles.append(p)
                     if wasFocused { self.setFocus(p, refreshImmediately: false) }
                 }
@@ -367,14 +513,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func quitClicked() { NSApp.terminate(nil) }
-    @objc private func launchAtLoginClicked(_ sender: NSMenuItem) {
-        do {
-            try setLaunchAtLogin(!launchAtLoginEnabled)
-            sender.state = launchAtLoginEnabled ? .on : .off
-        } catch {
-            notice = "Couldn’t update Launch at Login"; render()
-        }
-    }
 
     private func setLaunchAtLogin(_ enabled: Bool) throws {
         let fm = FileManager.default

@@ -19,6 +19,9 @@ rmdir "$app"
 /bin/bash "Install Weekly for Codex.command"
 test -x "$app/Contents/MacOS/WeeklyForCodex"
 codesign --verify --strict "$app"
+for icon in chatgptTemplate.png chatgptTemplate@2x.png; do
+    cmp "resources/$icon" "$app/Contents/Resources/$icon"
+done
 test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" = "13.0"
 mkdir -p "$HOME/Library/LaunchAgents"
 agent="$HOME/Library/LaunchAgents/io.github.brianmarkowitz.WeeklyForCodex.plist"

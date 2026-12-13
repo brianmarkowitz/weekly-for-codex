@@ -10,6 +10,13 @@ final class CodexUsageService {
         self.executable = executable
     }
 
+    func readUsage(home: URL?, linked: URL?, listWorkspaces: Bool) throws -> UsageSnapshot {
+        guard let linked = linked else { return try fetch(home: home, listWorkspaces: listWorkspaces) }
+        guard home == nil else { throw MonitorError.invalidResponse("Ambiguous profile") }
+        let reader = CodexUsageService(root: linked.deletingLastPathComponent(), executable: executable)
+        return try reader.fetch(home: linked, listWorkspaces: false)
+    }
+
     private func withServer<T>(home: URL?, signingIn: Bool = false, switching: Bool = false,
                                started: ((Process) -> Void)? = nil,
                                execute: (JSONLineReader, FileHandle, Process) throws -> T) throws -> T {
@@ -161,7 +168,7 @@ final class CodexUsageService {
             }
             let details = try request(4, "account/read", ["refreshToken": false])
             guard details["account"] is [String: Any] else { throw MonitorError.invalidResponse("Sign in required") }
-            let result = try request(2, "account/rateLimits/read", ["excludeResetCreditDetails": true])
+            let result = try request(2, "account/rateLimits/read", ["excludeResetCreditDetails": false])
             let byID = result["rateLimitsByLimitId"] as? [String: Any]
             guard let limits = (byID?["codex"] ?? result["rateLimits"]) as? [String: Any] else {
                 throw MonitorError.invalidResponse("Missing usage")
@@ -174,7 +181,8 @@ final class CodexUsageService {
             if home != nil && listWorkspaces && active == nil { active = try? session() }
             return UsageSnapshot(workspace: workspace, primary: parseWindow(limits["primary"]),
                                  secondary: parseWindow(limits["secondary"]),
-                                 choices: active?.choices ?? [], fetchedAt: Date())
+                                 choices: active?.choices ?? [], fetchedAt: Date(),
+                                 bank: ResetBank(result["rateLimitResetCredits"]))
         }
     }
 

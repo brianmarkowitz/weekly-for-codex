@@ -73,11 +73,15 @@ for line in sys.stdin:
         respond({"userId": "member", "account": {"planType": "plus" if active == personal else "team",
                                                 "email": "person@example.com"}})
     elif method == "account/rateLimits/read":
+        assert req["params"].get("excludeResetCreditDetails") is False
         weekly = {"windowDurationMins": 10080, "usedPercent": 37 if active == personal else 82,
                   "resetsAt": 1800150000}
         short = {"windowDurationMins": 300, "usedPercent": 12}
         first, second = (short, weekly) if active == personal else (weekly, short)
-        respond({"accountId": active, "rateLimits": {"primary": short},
+        bank = None if mode == "older" else {"availableCount": 2, "credits": [
+            {"id": "sample", "status": "available", "expiresAt": 1800150000}
+        ]}
+        respond({"accountId": active, "rateLimitResetCredits": bank, "rateLimits": {"primary": short},
                  "rateLimitsByLimitId": {"codex": {"primary": first, "secondary": second}}})
     else:
         raise ValueError("Unexpected method")

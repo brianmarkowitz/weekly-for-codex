@@ -29,7 +29,25 @@ func createProfileHome() throws -> URL {
 
 final class Profile {
     let home: URL?
-    var localKey: String { home?.lastPathComponent ?? "current" }
+    // A linked home belongs to another client. Never expose it as an app-owned
+    // home to login, switch, rename or removal code.
+    private(set) var linkedHome: URL?
+    var localKey: String {
+        if let link = linkedHome { return "linked-" + link.lastPathComponent }
+        return home?.lastPathComponent ?? "current"
+    }
+
+    static func linked(defaults: UserDefaults = .standard) -> Profile? {
+        guard let info = defaults.dictionary(forKey: "LinkedCodexProfile") as? [String: String],
+              let folder = info["folder"], UUID(uuidString: folder) != nil,
+              let id = info["workspaceID"].flatMap(UUID.init(uuidString:)),
+              let name = info["name"], !name.isEmpty else { return nil }
+        let root = support.deletingLastPathComponent().appendingPathComponent("Codex Usage/Profiles", isDirectory: true)
+        let profile = Profile(nil, name)
+        profile.linkedHome = root.appendingPathComponent(folder, isDirectory: true)
+        profile.selection = RequestedWorkspace(id: id, title: name)
+        return profile
+    }
     private(set) var selection: RequestedWorkspace?
     private(set) var snapshot: UsageSnapshot?
     private(set) var choices = [RequestedWorkspace]()
@@ -55,7 +73,12 @@ final class Profile {
         failed = true
         snapshot = nil
         guard let next = incoming else { return false }
-        if let home = home {
+        if linkedHome != nil {
+            guard target == nil, selection?.accepts(next.workspace) == true else {
+                mismatch = true
+                return false
+            }
+        } else if let home = home {
             let expected = target ?? selection
             guard let id = next.workspace.id.flatMap(UUID.init(uuidString:)),
                   expected?.accepts(next.workspace) ?? true else {
@@ -96,6 +119,9 @@ final class Profile {
         return snapshot.weekly.map { "\($0.remainingPercent)%" } ?? "—"
     }
     var detail: String {
+        if linkedHome != nil && failed {
+            return mismatch ? "Different workspace returned · Check T3" : "Check this provider’s login in T3"
+        }
         if mismatch { return "Different workspace returned · Sign in again" }
         if failed { return home == nil ? "Check your Codex CLI login" : "Couldn’t refresh · Try again or sign in" }
         guard let snapshot = snapshot else { return "Checking usage…" }
@@ -105,7 +131,16 @@ final class Profile {
         f.setLocalizedDateFormatFromTemplate("EEE MMM d jm")
         return "Resets " + f.string(from: Date(timeIntervalSince1970: t))
     }
+    var fiveHourDetail: String? {
+        guard let limit = snapshot?.fiveHour else { return nil }
+        let label = "5-hour · \(limit.remainingPercent)% left"
+        guard let reset = limit.resetsAt else { return label }
+        let time = DateFormatter.localizedString(from: Date(timeIntervalSince1970: reset),
+                                                 dateStyle: .none, timeStyle: .short)
+        return label + " · Resets " + time
+    }
     func rename(_ value: String) throws {
+        guard linkedHome == nil else { throw MonitorError.invalidResponse("Linked provider") }
         if let home = home {
             try value.write(to: home.appendingPathComponent("label"), atomically: true, encoding: .utf8)
         } else { UserDefaults.standard.set(value, forKey: "PrimaryLabel") }
@@ -113,13 +148,22 @@ final class Profile {
     }
 }
 
-func visibleProfiles(_ profiles: [Profile], focus: String?) -> [Profile] {
-    guard let id = focus, let p = profiles.first(where: { $0.localKey == id }) else { return profiles }
-    return [p]
+func visibleProfiles(_ profiles: [Profile], focus: String?, hidden: Set<String> = []) -> [Profile] {
+    let shown = profiles.filter { !hidden.contains($0.localKey) }
+    if let id = focus, let selected = shown.first(where: { $0.localKey == id }) { return [selected] }
+    return shown.isEmpty ? profiles : shown
 }
 
-func summary(_ profiles: [Profile]) -> String {
-    if profiles.count == 1, let first = profiles.first, first.home != nil {
+func summary(_ profiles: [Profile], display: MenuSettings.Display = .automatic) -> String {
+    if display == .iconOnly { return "" }
+    if display == .named {
+        let labels = profiles.prefix(3).map { profile -> String in
+            let name = profile.displayName
+            return String(name.prefix(14)) + (name.count > 14 ? "…" : "") + " " + profile.percent
+        }
+        return labels.joined(separator: " · ") + (profiles.count > 3 ? " +\(profiles.count - 3)" : "")
+    }
+    if display == .automatic, profiles.count == 1, let first = profiles.first, first.home != nil || first.linkedHome != nil {
         let name = first.displayName
         return String(name.prefix(18)) + (name.count > 18 ? "…" : "") + " " + first.percent
     }

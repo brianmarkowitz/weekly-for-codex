@@ -1,10 +1,12 @@
-# Weekly for Codex 0.1.0
+# Weekly for Codex 0.2.0
 
 ## Release notes
 
-I built Weekly for Codex so people with older Macs could check their Codex limits without upgrading past macOS Ventura. Version 0.1.0 runs on macOS 13 or later. It shows the percentage left and the next reset time for each workspace in the menu bar, even when several workspaces share a login.
+I built Weekly for Codex so people with older Macs could check their Codex limits without upgrading past macOS Ventura. Version 0.2.0 runs on macOS 13 or later. It shows the percentage left and the next reset time for each workspace in the menu bar, even when several workspaces share a login.
 
-[Download the signed and notarized Mac app](https://github.com/brianmarkowitz/weekly-for-codex/releases/download/v0.1.0/Weekly-for-Codex-0.1.0-universal.zip) · [SHA-256 checksum](https://github.com/brianmarkowitz/weekly-for-codex/releases/download/v0.1.0/Weekly-for-Codex-0.1.0-universal.zip.sha256)
+One universal ZIP supports Intel and Apple silicon. The 0.2.0 release adds automatic updates, customizable labels and icons, progress bars, reset countdowns, pace estimates, optional weekly alerts and a 48-hour warning for expiring reset credits.
+
+[Download and checksums](https://github.com/brianmarkowitz/weekly-for-codex/releases/latest)
 
 Unzip the download, move **Weekly for Codex.app** to Applications and open it. Sign in to a compatible Codex CLI with ChatGPT. Read the [privacy notes](PRIVACY.md) before adding sign-ins.
 
@@ -12,8 +14,17 @@ You can also [build from source](README.md#install-from-source) with Apple's Com
 
 ### Compatibility
 
-- The universal app targets macOS 13.0 on Intel and Apple silicon. Gatekeeper accepted the published download on Intel Ventura 13.7.8. On an Apple silicon Mac, the build passed offline launch tests both natively and under Rosetta.
+- The universal app targets macOS 13.0 on Intel and Apple silicon. Version 0.1.0 needs one manual upgrade to receive future updates.
 - The CLI's experimental workspace methods may change. A workspace must be returned as an active membership and match the account ID on the quota response. Some accounts lack weekly limits.
+
+## Shipping an update
+
+Increment both version fields in `resources/Info.plist` and use a clean checkout. Keep the bundle identifier, Developer ID team, and signing keys stable. The public update key and feed URL are in `resources/Updates.plist`.
+
+1. Run `./scripts/build.sh --release` to build both architectures with the checksum-pinned Sparkle distribution. The standard installer and `--universal` are offline builds without updates.
+2. Set `SIGN_IDENTITY` to the Developer ID Application identity and run `./scripts/sign-release.sh`. Submit a ZIP made with `ditto -c -k --keepParent` to Apple. Wait for acceptance, staple the app, then create a new ZIP from the stapled app.
+3. Name the ZIP `Weekly-for-Codex-VERSION-universal.zip` with the short version in place of VERSION. Run `./scripts/make-feed.sh DIRECTORY` on its containing directory. It checks the stapled app and signs both ZIP and feed with the dedicated Sparkle Keychain account named after the bundle identifier.
+4. Upload the ZIP, checksum, source files and unchanged `appcast.xml` to one draft release tagged `vVERSION`. Publish it as latest only after checking all assets. Never reformat a signed feed. Verify the stable feed URL from a previous installation.
 
 ## Maintainer checks
 
@@ -25,6 +36,6 @@ You can also [build from source](README.md#install-from-source) with Apple's Com
 
 ```sh
 mkdir -p .build
-swiftc src/{Usage,Protocol,Profile,CodexUsageService,AppDelegate,Gauge}.swift scripts/Demo.swift -o .build/demo
+swiftc src/{Usage,Insights,UsageView,Protocol,Profile,MenuSettings,CodexUsageService,AppDelegate,Gauge,SettingsView}.swift scripts/Demo.swift -o .build/demo
 TZ=UTC .build/demo
 ```

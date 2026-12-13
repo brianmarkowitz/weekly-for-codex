@@ -19,6 +19,24 @@ func rejects(_ message: String, _ action: () throws -> UsageSnapshot) {
     } catch { fatalError("Unexpected error") }
 }
 
+let domain = "WeeklyForCodex.tests." + UUID().uuidString
+let defaults = UserDefaults(suiteName: domain)!
+defer { defaults.removePersistentDomain(forName: domain) }
+var preferences = MenuSettings(defaults: defaults)
+precondition(preferences.icon == .codex && preferences.display == .automatic)
+precondition(!preferences.showFiveHour && preferences.refresh == .minute)
+preferences.icon = .gauge
+preferences.display = .iconOnly
+preferences.showFiveHour = true
+preferences.refresh = .fifteenMinutes
+preferences.save(to: defaults)
+precondition(MenuSettings(defaults: defaults) == preferences)
+defaults.set(0, forKey: "RefreshSeconds")
+defaults.set("unknown", forKey: "MenuIcon")
+let recovered = MenuSettings(defaults: defaults)
+precondition(recovered.icon == .codex && recovered.refresh == .minute && recovered.showFiveHour)
+print("✓ Defaults, persistence and recovery from invalid menu preferences")
+
 let a = Profile(nil, "Current")
 let b = Profile(home, "Workspace")
 var opened = false
@@ -26,6 +44,7 @@ let personal = try service.fetch(home: home, login: { url in
     precondition(url.host == "auth.openai.com" && url.query == nil)
     opened = true
 })
+precondition(personal.bank?.count == 2 && personal.bank?.expirations.count == 1)
 precondition(opened && personal.choices.map(\.title) == ["Personal", "Northwind"])
 let target = personal.choices[1]
 precondition(a.update(personal) && b.update(personal, listed: true))
@@ -43,6 +62,9 @@ for variant in ["normal", "camel", "silent"] {
     precondition(b.update(work, switchingTo: target, listed: true))
     precondition(summary([a, b]) == "63% · 18%")
     precondition(summary([b]) == "Northwind 18%")
+    precondition(summary([b], display: .compact) == "18%")
+    precondition(summary([a, b], display: .iconOnly).isEmpty)
+    precondition(a.fiveHourDetail == "5-hour · 88% left" && b.fiveHourDetail == a.fiveHourDetail)
     precondition(b.detail.hasPrefix("Resets "))
 }
 print("✓ Login, discovery, membership, both SSO formats, direct switch and weekly windows")
@@ -60,7 +82,14 @@ precondition(visibleProfiles([a, b], focus: nil).count == 2)
 try b.rename("Work")
 precondition(b.displayName == "Work · Northwind")
 b.update(nil)
-precondition(b.percent == "!" && b.snapshot == nil)
+precondition(b.percent == "!" && b.snapshot == nil && b.fiveHourDetail == nil)
+let timed = UsageWindow(usedPercent: 9, durationMinutes: 300, resetsAt: 1800150000)
+let different = UsageWindow(usedPercent: 4, durationMinutes: 60, resetsAt: nil)
+precondition(a.update(UsageSnapshot(workspace: personal.workspace, primary: timed, secondary: nil, fetchedAt: Date())))
+precondition(a.fiveHourDetail?.hasPrefix("5-hour · 91% left · Resets ") == true)
+precondition(a.update(UsageSnapshot(workspace: personal.workspace, primary: different, secondary: personal.weekly, fetchedAt: Date())))
+precondition(a.fiveHourDetail == nil && a.percent == "63%")
+print("✓ Display formats, optional five-hour reset and missing or unrelated limit windows")
 precondition(UsageWindow(usedPercent: 112, durationMinutes: nil, resetsAt: nil).remainingPercent == 0)
 precondition(UsageWindow(usedPercent: -1, durationMinutes: nil, resetsAt: nil).remainingPercent == 100)
 let onlyShort = UsageSnapshot(workspace: personal.workspace, primary: personal.primary,
@@ -88,3 +117,67 @@ try fm.createSymbolicLink(at: link, withDestinationURL: home)
 rejects("Invalid profile") { try service.fetch(home: link, target: target, login: { _ in }) }
 rejects("Invalid profile") { try service.fetch(home: root, login: { _ in }) }
 print("✓ Older CLI fallback, mismatched quota, untrusted URLs and CLI profile isolation")
+
+let now = Date(timeIntervalSince1970: 1800150000)
+let edge = now.addingTimeInterval(48 * 3600)
+func testCredit(_ id: String, _ seconds: Double, status: String = "available") -> [String:Any] {
+    ["id": id, "status": status, "expiresAt": now.timeIntervalSince1970 + seconds]
+}
+let bank = ResetBank(["availableCount": 4, "credits": [
+    testCredit("late", 3 * 86400), testCredit("used", 3, status: "redeemed"),
+    testCredit("next", 48 * 3600), testCredit("next", 48 * 3600),
+    ["id":"perm", "status":"available", "expiresAt":NSNull()]
+]] as [String: Any])!
+precondition(bank.warning(at: now) && !bank.warning(at: now.addingTimeInterval(-1)))
+precondition(bank.next(at: now) == edge && bank.remaining(at: now) == 4)
+precondition(bank.remaining(at: edge) == 3 && bank.permanent == 1)
+precondition(bank.details(at: now).last == "Expiry unavailable for 1")
+precondition(!bank.warning(at: now.addingTimeInterval(3 * 86400)))
+precondition(ResetBank(["availableCount":0]) == nil && ResetBank(nil) == nil)
+let noDates = ResetBank(["availableCount":1, "credits":NSNull()] as [String: Any])!
+precondition(!noDates.warning(at: now) && noDates.label(at: now) == "1 banked reset")
+precondition(noDates.details(at: now) == ["Expiry unavailable for 1"])
+func sample(_ left: Int, _ until: Double = 302400, workspace: Workspace = personal.workspace) -> UsageSnapshot {
+    let weekly = UsageWindow(usedPercent:100-left, durationMinutes:10080, resetsAt:now.timeIntervalSince1970 + until)
+    return UsageSnapshot(workspace:workspace, primary:weekly, secondary:nil, fetchedAt:now)
+}
+precondition(sample(70).countdown(at: now) == "In 3d 12h")
+precondition(sample(70).pace(at: now)?.risk == false && sample(30).pace(at: now)?.risk == true)
+precondition(sample(10, -5).pace(at: now) == nil && sample(10, -5).countdown(at: now) == "Reset due")
+precondition(sample(99,604700).pace(at: now)?.text.hasPrefix("Estimating") == true)
+precondition(onlyShort.countdown(at: now) == nil)
+func alert(_ percent: Int, until: Double = 302400) -> WeeklyAlert? {
+    WeeklyAlert(sample(percent,until),profile:"a",defaults:defaults,now:now)
+}
+precondition(alert(21) == nil && alert(0,until:-10) == nil)
+for limit in [20,10,5] {
+    let event = alert(limit)!
+    precondition(event.level == limit)
+    event.mark(in:defaults)
+    precondition(alert(limit) == nil && alert(limit-1) == nil)
+}
+precondition(alert(20) == nil && alert(19,until:400000) != nil)
+precondition(WeeklyAlert(sample(3,workspace: b.workspace ?? reconnected.workspace),profile:"b",defaults:defaults,now:now)?.level == 5)
+precondition(!preferences.alerts && preferences.showPace)
+preferences.alerts = true
+preferences.showPace = false
+preferences.save(to: defaults)
+precondition(MenuSettings(defaults: defaults) == preferences)
+print("✓ Banked reset count, expiry at 48 hours, partial data, countdown, pace and alert deduplication")
+
+defaults.set(["folder": home.lastPathComponent, "workspaceID": target.id.uuidString, "name":target.title], forKey:"LinkedCodexProfile")
+let linked = Profile.linked(defaults:defaults)!
+precondition(linked.home == nil && linked.linkedHome != nil && linked.localKey != b.localKey)
+precondition(!linked.update(personal) && linked.snapshot == nil && linked.mismatch)
+precondition(linked.update(reconnected) && linked.percent == "18%")
+precondition((try? linked.rename("Other")) == nil)
+let duplicate = Profile(home,"Workspace")
+precondition(a.update(personal))
+let shown = visibleProfiles([a,duplicate,linked], focus:nil, hidden:[duplicate.localKey])
+precondition(shown.count == 2 && shown[0] === a && shown[1] === linked)
+precondition(summary(shown,display:.named) == "Personal 63% · Northwind 18%")
+precondition(visibleProfiles(shown,focus:linked.localKey).first === linked)
+try mode("normal")
+let linkedSample = try service.readUsage(home:nil,linked:home,listWorkspaces:false)
+precondition(linkedSample.weekly?.remainingPercent == 63 && linkedSample.choices.isEmpty)
+print("✓ Linked workspace identity, isolated access, hidden duplicates, order and labels")
