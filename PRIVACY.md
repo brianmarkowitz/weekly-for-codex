@@ -1,36 +1,16 @@
-# Privacy
+# Privacy in Weekly for Codex
 
-Codex Usage is a local macOS menu-bar utility.
+This independent menu bar app calls the local Codex CLI over pipes. It has no analytics, crash reporting, update service or server of its own. Codex and the browser contact their respective services during sign-in, metadata refresh and usage checks. Your CLI settings and its own logging and telemetry policies still apply.
 
-## Data the utility requests
+## Two kinds of sign-in
 
-The utility asks the locally installed Codex app-server for the `account/rateLimits/read` result. It uses:
+- **Current** follows the active Codex CLI. The app requests account and limit data. It never asks the CLI to log in or switch workspaces in this profile. Codex may maintain its own local state as usual.
+- **Added accounts** each use a separate `CODEX_HOME` inside `~/Library/Application Support/Weekly for Codex/Profiles/`. The CLI stores authentication material there using its file credential store. The directories are restricted to your macOS user. These files are sensitive and are not encrypted by this app. Other programs running as you, and backups of this folder, could access them.
 
-- percentage of a usage window already consumed;
-- usage-window duration;
-- usage-window reset timestamp;
-- available reset-credit count, when supplied.
+The app saves the chosen workspace ID, its name and your label in each profile, plus your menu selection and preferences locally. Quota readings and emails in the menu are kept in memory by the app. The CLI may also save account information. Avoid sharing the profile folders, sign-in links or screenshots of your own menus. The example in the README uses made-up data.
 
-It does not intentionally request conversation content, prompt content, repository content, browser data, or account credentials.
+## Removing data
 
-## Data stored locally
+Choose **Remove Workspace** in a saved row to delete that profile, including its local CLI sign-in. This leaves the remote account, workspaces and main CLI profile alone. Local deletion does not revoke remote sessions or erase backups.
 
-The utility can store:
-
-- the filesystem path of the discovered Codex executable;
-- startup/refresh/error diagnostic logs;
-- a LaunchAgent plist when **Launch at Login** is enabled.
-
-No raw successful rate-limit response is persisted by the utility.
-
-## Network behavior
-
-Codex Usage does not implement its own HTTP client or analytics/telemetry service. It launches the locally installed Codex app-server. Codex may communicate with OpenAI using the user's existing authenticated session.
-
-## Sharing diagnostics
-
-Diagnostic errors may contain machine-specific details such as filesystem paths. Review and redact logs before sharing them in public GitHub issues.
-
-## Credentials
-
-Do not provide this utility with API keys, passwords, cookies, or tokens. It does not require them.
+The uninstaller removes the app and its optional LaunchAgent. It preserves profiles so a reinstall can reuse them. For a full local reset, quit the app, delete `~/Library/Application Support/Weekly for Codex/` in Finder and remove the `io.github.brianmarkowitz.WeeklyForCodex` preferences domain with `defaults delete io.github.brianmarkowitz.WeeklyForCodex`. Leave your regular Codex home alone.

@@ -7,3 +7,9 @@ codex-path
 DerivedData/
 xcuserdata/
 *.xcuserstate
+*.bundle
+Profiles/
+auth.json
+*.key
+*.p12
+.env*
