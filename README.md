@@ -12,13 +12,13 @@ See how much of your weekly Codex allowance is left and when it resets, straight
 
 1. Install the [Codex CLI](https://developers.openai.com/codex/cli/) and sign in with ChatGPT. In Terminal, check `codex --version`. The CLI must run on your version of macOS.
 2. Install Apple's Command Line Tools if needed by running `xcode-select --install`. The Ventura build was checked with Swift 5.8.1.
-3. Download this branch using **Code → Download ZIP**, unzip it and open the extracted folder. Review the installer, then double-click **Install Weekly for Codex.command**. You can also run the following from that folder in Terminal.
+3. Download the source ZIP from [GitHub Releases](https://github.com/brianmarkowitz/weekly-for-codex/releases) or use **Code → Download ZIP** on the repository page. Unzip it and open the extracted folder. Review the installer, then double-click **Install Weekly for Codex.command**. You can also run the following from that folder in Terminal.
 
 ```sh
 /bin/bash "Install Weekly for Codex.command"
 ```
 
-The installer compiles the app locally, places it in `~/Applications` and opens it. Look for the gauge in the menu bar. Launch at login is optional. This is a source preview with local ad-hoc signing. No administrator access or Xcode project is needed.
+The installer compiles the app locally, places it in `~/Applications` and opens it. Look for the gauge in the menu bar. Launch at login is optional. The build uses local ad-hoc signing. No administrator access or Xcode project is needed.
 
 ## Track two workspaces with one login
 
