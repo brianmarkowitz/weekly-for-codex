@@ -8,11 +8,13 @@ See how much of your weekly Codex allowance is left and when it resets, straight
 
 *Example menu with fictional data. Each percentage is the amount remaining.*
 
+[Download the 0.1.0 source ZIP](https://brianmarkowitz.github.io/static/downloads/weekly-for-codex-0.1.0-source.zip) · [SHA-256 checksum](https://brianmarkowitz.github.io/static/downloads/weekly-for-codex-0.1.0-source.zip.sha256)
+
 ## Install from source
 
 1. Install the [Codex CLI](https://developers.openai.com/codex/cli/) and sign in with ChatGPT. In Terminal, check `codex --version`. The CLI must run on your version of macOS.
 2. Install Apple's Command Line Tools if needed by running `xcode-select --install`. The Ventura build was checked with Swift 5.8.1.
-3. Download the source ZIP from [GitHub Releases](https://github.com/brianmarkowitz/weekly-for-codex/releases) or use **Code → Download ZIP** on the repository page. Unzip it and open the extracted folder. Review the installer, then double-click **Install Weekly for Codex.command**. You can also run the following from that folder in Terminal.
+3. Download the source ZIP above, unzip it and open the extracted folder. Review the installer, then double-click **Install Weekly for Codex.command**. You can also run the following from that folder in Terminal.
 
 ```sh
 /bin/bash "Install Weekly for Codex.command"
