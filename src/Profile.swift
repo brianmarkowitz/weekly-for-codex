@@ -148,10 +148,40 @@ final class Profile {
     }
 }
 
-func visibleProfiles(_ profiles: [Profile], focus: String?, hidden: Set<String> = []) -> [Profile] {
-    let shown = profiles.filter { !hidden.contains($0.localKey) }
-    if let id = focus, let selected = shown.first(where: { $0.localKey == id }) { return [selected] }
-    return shown.isEmpty ? profiles : shown
+struct ProfileVisibility {
+    var focus: String?
+    var hidden: Set<String>
+
+    init(defaults: UserDefaults = .standard, focusURL: URL = focusFile) {
+        let key = try? String(contentsOf: focusURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        focus = key == "" ? nil : key
+        hidden = Set(defaults.stringArray(forKey: "HiddenProfiles") ?? [])
+    }
+
+    func visible(in profiles: [Profile]) -> [Profile] {
+        let shown = profiles.filter { !hidden.contains($0.localKey) }
+        if let id = focus, let selected = shown.first(where: { $0.localKey == id }) { return [selected] }
+        return shown
+    }
+
+    mutating func setEnabled(_ enabled: Bool, for profile: Profile, in profiles: [Profile]) {
+        // Preserve the other switches when leaving Show Only This Workspace.
+        if focus != nil {
+            let shown = Set(visible(in: profiles).map(\.localKey))
+            hidden.formUnion(profiles.map(\.localKey).filter { !shown.contains($0) })
+            focus = nil
+        }
+        if enabled { hidden.remove(profile.localKey) }
+        else { hidden.insert(profile.localKey) }
+    }
+
+    func save(to defaults: UserDefaults = .standard, focusURL: URL = focusFile) throws {
+        if focus != nil || fm.fileExists(atPath: focusURL.path) {
+            try (focus ?? "").write(to: focusURL, atomically: true, encoding: .utf8)
+        }
+        if hidden.isEmpty { defaults.removeObject(forKey: "HiddenProfiles") }
+        else { defaults.set(Array(hidden), forKey: "HiddenProfiles") }
+    }
 }
 
 func summary(_ profiles: [Profile], display: MenuSettings.Display = .automatic) -> String {

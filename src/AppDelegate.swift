@@ -23,9 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var settingsWindow: NSWindow?
     private var refreshTimer: Timer?
     private var profiles = [Profile(nil, UserDefaults.standard.string(forKey: "PrimaryLabel") ?? "Current")]
-    private var focus = try? String(contentsOf: focusFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-    private var hidden = Set(UserDefaults.standard.stringArray(forKey: "HiddenProfiles") ?? [])
-    private var visible: [Profile] { visibleProfiles(profiles, focus: focus, hidden: hidden) }
+    private var visibility = ProfileVisibility()
+    private var visible: [Profile] { visibility.visible(in: profiles) }
+    private let accounts = AccountSettings()
     private var pending: Profile?
     private var loginProcess: Process?
     private var notice: String?
@@ -94,6 +94,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     @objc private func showSettings() {
         if settingsWindow == nil {
             let view = SettingsView(settings: settings, launchAtLogin: launchAtLoginEnabled,
+                                    accounts: accounts,
+                                    setAccountEnabled: { [weak self] in self?.setAccountEnabled($0, $1) },
                                     apply: { [weak self] in self?.applySettings($0) },
                                     setLaunchAtLogin: { [weak self] in try self?.setLaunchAtLogin($0) })
             #if RELEASE_UPDATES
@@ -140,28 +142,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     @objc private func showOnly(_ item: NSMenuItem) {
         guard let p = item.representedObject as? Profile else { return }
-        setFocus(p)
+        visibility.focus = p.localKey
+        saveVisibility()
+        refresh()
     }
 
     @objc private func showAll() {
-        hidden.removeAll()
-        UserDefaults.standard.removeObject(forKey: "HiddenProfiles")
-        setFocus(nil)
+        visibility.hidden.removeAll()
+        visibility.focus = nil
+        saveVisibility()
+        refresh()
     }
+
     @objc private func hideProfile(_ item: NSMenuItem) {
         guard let profile = item.representedObject as? Profile, visible.count > 1 else { return }
-        hidden.insert(profile.localKey)
-        UserDefaults.standard.set(Array(hidden), forKey: "HiddenProfiles")
-        render()
+        setAccountEnabled(profile.localKey, false)
     }
-    private func setFocus(_ p: Profile?, refreshImmediately: Bool = true) {
-        focus = p?.localKey
+
+    private func setAccountEnabled(_ key: String, _ enabled: Bool) {
+        guard let profile = profiles.first(where: { $0.localKey == key }) else { return }
+        visibility.setEnabled(enabled, for: profile, in: profiles)
+        saveVisibility()
+        if enabled { refresh(only: profile) }
+        else { render() }
+    }
+
+    private func saveVisibility() {
         do {
-            try (focus ?? "").write(to: focusFile, atomically: true, encoding: .utf8)
+            try visibility.save()
             notice = nil
         } catch { notice = "Couldn’t save menu preference." }
-        render()
-        if refreshImmediately { refresh() }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -194,13 +204,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         }
     }
 
+    private func updateAccountSettings(showing visible: [Profile]) {
+        let enabled = Set(visible.map(\.localKey))
+        let rows = profiles.map { profile -> AccountSettings.Row in
+            let source: String
+            if profile.linkedHome != nil { source = "Linked to T3" }
+            else if profile.home == nil { source = "Current Codex login" }
+            else { source = "Saved workspace" }
+            return AccountSettings.Row(id: profile.localKey, title: title(for: profile), source: source,
+                                       enabled: enabled.contains(profile.localKey))
+        }
+        if accounts.rows != rows { accounts.rows = rows }
+    }
+
     private func render() {
+        let visible = self.visible
+        updateAccountSettings(showing: visible)
         let now = Date()
         let expiring = visible.contains { $0.snapshot?.bank?.warning(at: now) == true }
         statusItem?.button?.contentTintColor = expiring ? .systemOrange : nil
         let text = summary(visible, display: settings.display)
         statusItem?.button?.title = text.isEmpty ? "" : " " + text
-        let tooltip = visible.map { profile -> String in
+        let tooltip = visible.isEmpty ? "No accounts enabled" : visible.map { profile -> String in
             var lines = [title(for: profile) + " · " + profile.percent + " weekly remaining", profile.detail]
             if let sample = profile.snapshot {
                 if let duration = sample.countdown(at: now) { lines[1] += " · " + duration }
@@ -237,7 +262,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         menu.removeAllItems()
         menu.autoenablesItems = false
         let now = Date()
-        row("WEEKLY REMAINING", in: menu)
+        row(shown.isEmpty ? "No accounts enabled" : "WEEKLY REMAINING", in: menu)
         for p in shown {
             let item = row(title(for: p) + "     " + p.percent, in: menu)
             item.attributedTitle = workspaceTitle(title(for: p), percent: p.percent)
@@ -305,7 +330,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             menu.addItem(.separator())
         }
         if shown.count < profiles.count { row("Show All Workspaces", #selector(showAll), in: menu) }
-        if missingCLI { row("Install or update the Codex CLI", in: menu) }
+        if missingCLI && !shown.isEmpty { row("Install or update the Codex CLI", in: menu) }
         if let message = notice { row(message, in: menu) }
         if pending != nil {
             row("Complete sign-in in your browser…", in: menu)
@@ -334,8 +359,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         refresh(manual: true)
     }
 
-    private func refresh(manual: Bool = false) {
-        for p in visible where !p.busy {
+    private func refresh(manual: Bool = false, only profile: Profile? = nil) {
+        for p in visible where !p.busy && (profile == nil || p === profile) {
             p.busy = true
             let list = p.home != nil && (manual || Date().timeIntervalSince(p.lastList) >= 900)
             DispatchQueue.global(qos: .utility).async {
@@ -394,7 +419,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             try fm.removeItem(at: home)
             profiles.removeAll { $0 === p }
             notice = nil
-            if focus == p.localKey { setFocus(nil) }
+            if visibility.focus == p.localKey {
+                visibility.focus = nil
+                saveVisibility()
+                refresh()
+            }
         } catch { notice = "Couldn’t remove this profile." }
     }
 
@@ -502,9 +531,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                     do { try p.rename("Workspace") }
                     catch { self.notice = "Couldn’t save this sign-in."; return }
                     keep = true
-                    let wasFocused = self.focus?.isEmpty == false
                     self.profiles.append(p)
-                    if wasFocused { self.setFocus(p, refreshImmediately: false) }
+                    if self.visibility.focus != nil {
+                        self.visibility.focus = p.localKey
+                        self.saveVisibility()
+                    }
                 }
                 self.notice = "Connected " + self.title(for: p)
                 if adding { self.chooseWorkspace(p) }

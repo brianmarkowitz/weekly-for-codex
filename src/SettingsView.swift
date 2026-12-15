@@ -12,6 +12,17 @@ extension MenuSettings.Icon {
     var image: NSImage { self == .codex ? Self.codexImage : Gauge.menuIcon }
 }
 
+final class AccountSettings: ObservableObject {
+    struct Row: Identifiable, Equatable {
+        let id: String
+        let title: String
+        let source: String
+        let enabled: Bool
+    }
+
+    @Published var rows = [Row]()
+}
+
 struct SettingsView: View {
     #if RELEASE_UPDATES
     @EnvironmentObject private var updates: AppUpdates
@@ -21,6 +32,8 @@ struct SettingsView: View {
     #endif
     @State var settings: MenuSettings
     @State var launchAtLogin: Bool
+    @ObservedObject var accounts: AccountSettings
+    let setAccountEnabled: (String, Bool) -> Void
     let apply: (MenuSettings) -> Void
     let setLaunchAtLogin: (Bool) throws -> Void
     @State private var loginError = false
@@ -29,6 +42,18 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Accounts") {
+                ForEach(accounts.rows) { account in
+                    Toggle(isOn: Binding(get: { account.enabled }, set: { setAccountEnabled(account.id, $0) })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.title)
+                            Text(account.source).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Text("Turning off an account hides it and pauses usage checks and alerts. You stay signed in.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Menu bar") {
                 LabeledContent("Icon") {
                     Picker("Icon", selection: $settings.icon) {
@@ -48,7 +73,7 @@ struct SettingsView: View {
                 LabeledContent("Preview") {
                     HStack(spacing: 5) {
                         Image(nsImage: settings.icon.image)
-                        if settings.display != .iconOnly {
+                        if settings.display != .iconOnly && accounts.rows.contains(where: \.enabled) {
                             Text(settings.display == .named ? "Home 74% · Work 41%" : (settings.display == .automatic ? "Work 74%" : "74%")).monospacedDigit()
                         }
                     }

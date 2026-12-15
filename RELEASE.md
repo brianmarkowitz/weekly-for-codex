@@ -1,10 +1,10 @@
-# Weekly for Codex 0.2.0
+# Weekly for Codex 0.2.1
 
 ## Release notes
 
-I built Weekly for Codex so people with older Macs could check their Codex limits without upgrading past macOS Ventura. Version 0.2.0 runs on macOS 13 or later. It shows the percentage left and the next reset time for each workspace in the menu bar, even when several workspaces share a login.
+Open **Settings → Accounts** to turn individual accounts and workspaces on or off. Turning one off hides it from the menu bar and pauses usage checks and alerts. You stay signed in, and Weekly remembers your choices when you restart.
 
-One universal ZIP supports Intel and Apple silicon. The 0.2.0 release adds automatic updates, customizable labels and icons, progress bars, reset countdowns, pace estimates, optional weekly alerts and a 48-hour warning for expiring reset credits.
+You can turn off every account. The menu bar icon stays available so you can enable one account in **Settings** or choose **Show All Workspaces** to restore them all.
 
 [Download and checksums](https://github.com/brianmarkowitz/weekly-for-codex/releases/latest)
 

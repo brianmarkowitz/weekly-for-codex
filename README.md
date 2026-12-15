@@ -50,6 +50,7 @@ The installer compiles the app locally, places it in `~/Applications` and opens 
 
 Click the Codex icon and choose **Settings…**. Changes take effect immediately and are saved on this Mac.
 
+- Under **Accounts**, turn each account or workspace on or off. Turning one off hides it and pauses usage checks and alerts while keeping you signed in. You can turn all accounts off and use the menu bar icon to turn them back on in **Settings…**.
 - Choose the original Codex symbol or the gauge. **Automatic** shows the workspace name when you focus on one saved workspace. **Names and percentages** labels each visible balance. **Icon and percentage** hides the names. **Icon only** hides the numbers too. Hover over the icon for usage and reset times.
 - Set the refresh interval to 1, 5 or 15 minutes. **Refresh Now** still works between checks.
 - Turn on **Show five-hour limit when available** to see it below the weekly reset in the menu. This uses the same Codex reading.
