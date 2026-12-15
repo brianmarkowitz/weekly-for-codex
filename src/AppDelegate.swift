@@ -23,8 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     private var settingsWindow: NSWindow?
     private var refreshTimer: Timer?
     private var profiles = [Profile(nil, UserDefaults.standard.string(forKey: "PrimaryLabel") ?? "Current")]
+    private var order = ProfileOrder()
     private var visibility = ProfileVisibility()
-    private var visible: [Profile] { visibility.visible(in: profiles) }
+    private var visible: [Profile] { visibility.visible(in: order.arranged(profiles)) }
     private let accounts = AccountSettings()
     private var pending: Profile?
     private var loginProcess: Process?
@@ -96,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             let view = SettingsView(settings: settings, launchAtLogin: launchAtLoginEnabled,
                                     accounts: accounts,
                                     setAccountEnabled: { [weak self] in self?.setAccountEnabled($0, $1) },
+                                    moveAccount: { [weak self] in self?.moveAccount($0, to: $1) },
                                     apply: { [weak self] in self?.applySettings($0) },
                                     setLaunchAtLogin: { [weak self] in try self?.setLaunchAtLogin($0) })
             #if RELEASE_UPDATES
@@ -167,6 +169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         else { render() }
     }
 
+    private func moveAccount(_ key: String, to target: String) {
+        order.move(key, to: target, in: profiles)
+        render()
+    }
+
     private func saveVisibility() {
         do {
             try visibility.save()
@@ -206,7 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     private func updateAccountSettings(showing visible: [Profile]) {
         let enabled = Set(visible.map(\.localKey))
-        let rows = profiles.map { profile -> AccountSettings.Row in
+        let rows = order.arranged(profiles).map { profile -> AccountSettings.Row in
             let source: String
             if profile.linkedHome != nil { source = "Linked to T3" }
             else if profile.home == nil { source = "Current Codex login" }

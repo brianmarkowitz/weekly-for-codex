@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UserNotifications
 
 extension MenuSettings.Icon {
@@ -23,6 +24,67 @@ final class AccountSettings: ObservableObject {
     @Published var rows = [Row]()
 }
 
+private struct AccountDrag: Codable, Transferable {
+    let id: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "io.github.brianmarkowitz.weeklyforcodex.account"))
+            .visibility(.ownProcess)
+    }
+}
+
+private struct AccountRow: View {
+    let account: AccountSettings.Row
+    let previous: String?
+    let next: String?
+    let setEnabled: (String, Bool) -> Void
+    let move: (String, String) -> Void
+    @State private var targeted = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if previous != nil || next != nil {
+                Image(systemName: "line.3.horizontal")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 28)
+                    .contentShape(Rectangle())
+                    .draggable(AccountDrag(id: account.id)) { Text(account.title).padding(6) }
+                    .help("Drag to reorder")
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.title)
+                Text(account.source).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if previous != nil || next != nil {
+                moveButton("chevron.up", "Move up", previous)
+                moveButton("chevron.down", "Move down", next)
+            }
+            Toggle(account.title, isOn: Binding(get: { account.enabled }, set: { setEnabled(account.id, $0) }))
+                .labelsHidden()
+        }
+        .contentShape(Rectangle())
+        .background(targeted ? Color.accentColor.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .dropDestination(for: AccountDrag.self) { items, _ in
+            guard let source = items.first, source.id != account.id else { return false }
+            move(source.id, account.id)
+            return true
+        } isTargeted: { targeted = $0 }
+    }
+
+    private func moveButton(_ symbol: String, _ label: String, _ target: String?) -> some View {
+        Button {
+            if let target = target { move(account.id, target) }
+        } label: {
+            Image(systemName: symbol).frame(width: 18, height: 22)
+        }
+        .buttonStyle(.borderless)
+        .disabled(target == nil)
+        .help(label)
+        .accessibilityLabel(label + " · " + account.title)
+    }
+}
+
 struct SettingsView: View {
     #if RELEASE_UPDATES
     @EnvironmentObject private var updates: AppUpdates
@@ -34,6 +96,7 @@ struct SettingsView: View {
     @State var launchAtLogin: Bool
     @ObservedObject var accounts: AccountSettings
     let setAccountEnabled: (String, Bool) -> Void
+    let moveAccount: (String, String) -> Void
     let apply: (MenuSettings) -> Void
     let setLaunchAtLogin: (Bool) throws -> Void
     @State private var loginError = false
@@ -41,15 +104,14 @@ struct SettingsView: View {
     @State private var requesting = false
 
     var body: some View {
+        let rows = accounts.rows
         Form {
             Section("Accounts") {
-                ForEach(accounts.rows) { account in
-                    Toggle(isOn: Binding(get: { account.enabled }, set: { setAccountEnabled(account.id, $0) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(account.title)
-                            Text(account.source).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, account in
+                    AccountRow(account: account,
+                               previous: index > 0 ? rows[index - 1].id : nil,
+                               next: index + 1 < rows.count ? rows[index + 1].id : nil,
+                               setEnabled: setAccountEnabled, move: moveAccount)
                 }
                 Text("Turning off an account hides it and pauses usage checks and alerts. You stay signed in.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -73,7 +135,7 @@ struct SettingsView: View {
                 LabeledContent("Preview") {
                     HStack(spacing: 5) {
                         Image(nsImage: settings.icon.image)
-                        if settings.display != .iconOnly && accounts.rows.contains(where: \.enabled) {
+                        if settings.display != .iconOnly && rows.contains(where: \.enabled) {
                             Text(settings.display == .named ? "Home 74% · Work 41%" : (settings.display == .automatic ? "Work 74%" : "74%")).monospacedDigit()
                         }
                     }

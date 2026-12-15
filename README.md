@@ -18,7 +18,7 @@ The same download works on Intel and Apple silicon. The app is signed with Devel
 
 1. Install a compatible [Codex CLI](https://developers.openai.com/codex/cli/) and sign in with ChatGPT.
 2. Unzip the Mac download and drag **Weekly for Codex.app** to **Applications**.
-3. Open the app and look for the icon in the menu bar. The first row follows your current Codex CLI sign-in.
+3. Open the app and look for the icon in the menu bar. By default, the first row follows your current Codex CLI sign-in.
 
 ## Automatic updates
 
@@ -51,6 +51,7 @@ The installer compiles the app locally, places it in `~/Applications` and opens 
 Click the Codex icon and choose **Settings…**. Changes take effect immediately and are saved on this Mac.
 
 - Under **Accounts**, turn each account or workspace on or off. Turning one off hides it and pauses usage checks and alerts while keeping you signed in. You can turn all accounts off and use the menu bar icon to turn them back on in **Settings…**.
+- Drag the handle next to an account or use the up and down arrows to change its position in the menu and menu bar. Each Mac remembers its own order, including the positions of accounts you turn off.
 - Choose the original Codex symbol or the gauge. **Automatic** shows the workspace name when you focus on one saved workspace. **Names and percentages** labels each visible balance. **Icon and percentage** hides the names. **Icon only** hides the numbers too. Hover over the icon for usage and reset times.
 - Set the refresh interval to 1, 5 or 15 minutes. **Refresh Now** still works between checks.
 - Turn on **Show five-hour limit when available** to see it below the weekly reset in the menu. This uses the same Codex reading.
@@ -61,7 +62,7 @@ Click the Codex icon and choose **Settings…**. Changes take effect immediately
 
 ## Track two workspaces with one login
 
-1. The first row follows your current CLI account. If it's already on Personal, keep it there.
+1. The **Current Codex login** row in Settings follows your current CLI account. If it's already on Personal, keep it there.
 2. Choose **Add Account or Workspace…** and sign in with the same login in your default browser.
 3. If Codex lists several workspaces, pick the one you want in the app and click **Track Workspace**. This works even if the browser skipped its workspace picker. Complete any extra sign-in requested by your organization.
 4. To change a saved row, open its submenu and choose **Switch Workspace**. Add another row to monitor both at once. Each added row has a separate local sign-in.
@@ -73,7 +74,7 @@ Use **Show Only This Workspace** to focus the menu bar on one row. **Hide This W
 Visible rows refresh every minute by default. **Refresh Now** also requests a fresh list of available workspaces. The app checks both limit windows for a seven-day duration and displays reset times in your local time zone.
 
 - **—** means Codex did not report a weekly window.
-- **!** means the app could not verify the latest reading. Refresh or use **Sign In Again…** on a saved row. For the first row, check your CLI login.
+- **!** means the app could not verify the latest reading. Refresh or use **Sign In Again…** on a saved row. For **Current Codex login**, check your CLI sign-in.
 - **Only Personal appears** — make sure you added a separate row and signed in with the correct account. Update the CLI and choose **Refresh Now**. Workspace selection depends on the experimental session methods exposed by Codex. Some CLI versions and accounts may omit those choices.
 - **CLI missing** — the app checks the standalone installer, common Homebrew locations, `~/.local/bin`, `~/.npm-global/bin`, `~/bin` and supported desktop app bundles. It does not run your shell startup scripts. A CLI available only through a shell version manager may need a standalone install.
 

@@ -4,6 +4,8 @@
 
 Open **Settings → Accounts** to turn individual accounts and workspaces on or off. Turning one off hides it from the menu bar and pauses usage checks and alerts. You stay signed in, and Weekly remembers your choices when you restart.
 
+Drag the handle beside an account or use the up and down arrows to reorder the menu and menu bar. Each Mac remembers its own order, even for accounts you turn off.
+
 You can turn off every account. The menu bar icon stays available so you can enable one account in **Settings** or choose **Show All Workspaces** to restore them all.
 
 [Download and checksums](https://github.com/brianmarkowitz/weekly-for-codex/releases/latest)

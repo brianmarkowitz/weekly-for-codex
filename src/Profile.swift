@@ -148,6 +148,29 @@ final class Profile {
     }
 }
 
+struct ProfileOrder {
+    private var keys: [String]
+
+    init(defaults: UserDefaults = .standard) {
+        keys = defaults.stringArray(forKey: "ProfileOrder") ?? []
+    }
+
+    func arranged(_ profiles: [Profile]) -> [Profile] {
+        var remaining = Dictionary(uniqueKeysWithValues: profiles.map { ($0.localKey, $0) })
+        let known = keys.compactMap { remaining.removeValue(forKey: $0) }
+        return known + profiles.filter { remaining[$0.localKey] != nil }
+    }
+
+    mutating func move(_ key: String, to target: String, in profiles: [Profile], defaults: UserDefaults = .standard) {
+        var order = arranged(profiles).map(\.localKey)
+        guard let from = order.firstIndex(of: key), let to = order.firstIndex(of: target), from != to else { return }
+        order.remove(at: from)
+        order.insert(key, at: to)
+        keys = order
+        defaults.set(order, forKey: "ProfileOrder")
+    }
+}
+
 struct ProfileVisibility {
     var focus: String?
     var hidden: Set<String>
